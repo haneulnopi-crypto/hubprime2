@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Teachable Machine → Micro:bit (클래스 2)</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@3.20.0/dist/tf.min.js"></script>
+</head>
+<body>
+    <h1>2클래스 실습</h1>
+    <video id="webcam" autoplay playsinline width="320" height="240"></video><br>
+    <input type="text" id="modelURL" placeholder="https://teachablemachine.withgoogle.com/models/nQzVWHlpd/">
+    <button id="loadBtn">모델 불러오기</button>
+    <button id="connectBtn">Micro:bit 연결</button>
+    <p id="status">상태: 대기 중</p>
+
+    <script>
+        let model;
+        let port;
+        let writer;
+
+        async function initWebcam() {
+            const webcam = document.getElementById('webcam');
+            const stream = await navigator.mediaDevices.getUserMedia({video:true});
+            webcam.srcObject = stream;
+        }
+        initWebcam();
+
+        document.getElementById("loadBtn").addEventListener("click", async () => {
+            try {
+                const url = document.getElementById("modelURL").value;
+                const modelURL = url + "model.json";
+                const metadataURL = url + "metadata.json";
+                model = await tmImage.load(modelURL, metadataURL);
+                document.getElementById("status").innerText = "상태: 모델 불러오기 성공!";
+            } catch (err) {
+                alert("모델 불러오기 실패: " + err);
+                console.error(err);
+            }
+        });
+
+        document.getElementById("connectBtn").addEventListener("click", async () => {
+            try {
+                port = await navigator.serial.requestPort();
+                await port.open({ baudRate: 115200 });
+                writer = port.writable.getWriter();
+                document.getElementById("status").innerText = "상태: Micro:bit 연결 완료!";
+            } catch (err) {
+                alert("연결 실패: " + err);
+                console.error(err);
+            }
+        });
+
+        setInterval(async () => {
+            if (!model || !writer) return;
+            const video = document.getElementById('webcam');
+            const tensor = tf.browser.fromPixels(video).resizeBilinear([224,224]).expandDims(0).div(255);
+            const prediction = model.predict(tensor);
+            const data = prediction.dataSync();
+            const maxIndex = data.indexOf(Math.max(...data));
+            await writer.write(new TextEncoder().encode(maxIndex + "\n"));
+        }, 1000);
+    </script>
+</body>
+</html>
+
